@@ -12,9 +12,9 @@ import os
 # autoreduction
 ######
 
-runno = "103896"
+runno = "104005"
 # Set the mode for reduction
-mode = "Rietveld"
+mode = "PDF"
 # Set to False to skip vanadium normalisation step
 van_norm = "True"
 # Set to False to skip absorption corrections
@@ -29,7 +29,7 @@ save_all = True
 
 cycle = "cycle_26_4"
 
-output = f"GEM{runno}.nxs"
+nxs_filename = f"GEM{runno}.nxs"
 gss_filename=f"gsasGEM{runno}.gsas"
 dat_files_directory=Path(f"/output/{cycle}/Autoreduction/{runno}/dat_files")
 
@@ -160,6 +160,6 @@ archive_name = os.path.join("/output", f"GEM_{runno}_dat_files")
 
 shutil.make_archive(archive_name, 'zip', root_dir=dat_files_directory)
 
-output_files = [output, gss_filename, f"GEM_{runno}_dat_files.zip"]
+output = [nxs_filename, gss_filename, f'GEM_{runno}_dat_files.zip']
 
-print(f"Reduction completed for run {runno}. Output files: {output, gss_filename, f'GEM_{runno}_dat_files.zip'}")
+print(f"Reduction completed for run {runno}. Output files: {output}")
