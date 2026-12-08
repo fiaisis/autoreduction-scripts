@@ -31,7 +31,7 @@ cycle = "cycle_26_4"
 
 nxs_filename = f"GEM{runno}.nxs"
 gss_filename=f"gsasGEM{runno}.gsas"
-dat_files_directory=Path(f"/output/{cycle}/Autoreduction/{runno}/dat_files")
+dat_files_directory=Path(f"/output/run-{runno}/dat_files")
 
 offset_file = "GEM_Offsets_26_3_SRM_640_C.cal"
 offset_file_base_path = Path(f"/extras/gem/{offset_file}")
