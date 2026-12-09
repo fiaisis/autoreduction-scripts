@@ -21,7 +21,7 @@ ngem_path = "/ngem/nGEM-INES/DATA/IMAT_2026_01/IMAT00039031"
 # Write the 3D preview asset for the web viewer, for reconstruction runs.
 volume_asset = True
 
-# Ref of IMAT/volume_asset.py to fetch. Update to this commit's SHA in a small PR once this one merges.
+# Ref of IMAT/volume_asset.py to fetch.
 volume_asset_ref = "ffc0794d9c050c898d9169355b579f661f8f6a2c"
 
 # The writer is fetched because FIA gives the pod one file of script, so a second file here cannot be
