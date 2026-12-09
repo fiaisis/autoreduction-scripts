@@ -6,6 +6,7 @@ from pathlib import Path
 # Stop multiprocessing warning from posting prints during tear down.
 import os
 import sys
+import tempfile
 os.environ["PYTHONWARNINGS"] = "ignore::UserWarning:multiprocessing.resource_tracker"
 
 # Variables that need setting for nGEM and IMAT Recon
@@ -16,6 +17,93 @@ output_path = "/output"
 runno = 112345
 dataset_path = Path("/home/ubuntu/large")
 ngem_path = "/ngem/nGEM-INES/DATA/IMAT_2026_01/IMAT00039031"
+
+# Write the 3D preview asset for the web viewer, for reconstruction runs.
+volume_asset = True
+
+# Ref of IMAT/volume_asset.py to fetch. Update to this commit's SHA in a small PR once this one merges.
+volume_asset_ref = "main"
+
+# The writer is fetched because FIA gives the pod one file of script, so a second file here cannot be
+# imported. Every failure below warns and skips the preview; it never fails a reduction.
+
+VOLUME_ASSET_URL = "https://raw.githubusercontent.com/fiaisis/autoreduction-scripts/{ref}/IMAT/volume_asset.py"
+VOLUME_ASSET_FETCH_ATTEMPTS = 2
+VOLUME_ASSET_FETCH_TIMEOUT_SECONDS = 10
+
+_volume_asset_module = None
+_volume_asset_attempted = False
+
+
+def volume_asset_module_path():
+    """
+    Scratch path for the fetched writer: /tmp, off the mounts, and the same path every job so a
+    traceback from any run points at a file somebody can find.
+    """
+    return Path(tempfile.gettempdir()) / "imat_volume_asset" / str(volume_asset_ref) / "volume_asset.py"
+
+
+def _download_volume_asset_source(url):
+    """The writer's source, or None once the attempts are used up. Never raises."""
+    try:
+        import requests
+    except Exception as exc:
+        print(f"WARNING: 3D preview skipped, no requests to fetch the writer with: {type(exc).__name__}: {exc}")
+        return None
+
+    for attempt in range(1, VOLUME_ASSET_FETCH_ATTEMPTS + 1):
+        try:
+            response = requests.get(url, timeout=VOLUME_ASSET_FETCH_TIMEOUT_SECONDS)
+            if not response.ok:
+                raise RuntimeError(f"HTTP {response.status_code}")
+            return response.text
+        except Exception as exc:
+            print(
+                f"WARNING: 3D preview writer fetch attempt {attempt} of {VOLUME_ASSET_FETCH_ATTEMPTS} failed: "
+                f"{url} ({type(exc).__name__}: {exc})"
+            )
+    return None
+
+
+def fetch_volume_asset_module():
+    """
+    Download and load the writer, or return None with the reason printed. Never raises.
+
+    Loaded from its path, not imported by name: a module called `volume_asset` would shadow the
+    `volume_asset` flag and switch the preview permanently on.
+    """
+    global _volume_asset_module, _volume_asset_attempted
+    if _volume_asset_attempted:
+        return _volume_asset_module
+    _volume_asset_attempted = True
+
+    url = VOLUME_ASSET_URL.format(ref=volume_asset_ref)
+    source = _download_volume_asset_source(url)
+    if source is None:
+        return None
+    if "def write_volume_asset" not in source:
+        print(f"WARNING: 3D preview skipped, {url} does not provide write_volume_asset")
+        return None
+
+    target = volume_asset_module_path()
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(source)
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("imat_volume_asset_writer", target)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+    except Exception as exc:
+        # This is also where a download cut off mid-statement lands: a truncated body fails to compile here.
+        print(f"WARNING: 3D preview skipped, the fetched writer could not be loaded: {type(exc).__name__}: {exc}")
+        return None
+
+    _volume_asset_module = module
+    print(f"3D preview writer loaded from {url}")
+    return module
+
 
 if ngem:
     #######################################################
@@ -266,6 +354,56 @@ elif recon:
         image_save(image_stack, out_dir, overwrite_all=True, pixel_depth="int16")
 
 
+    def projection_source(dataset):
+        """
+        Where the projections came from, as Mantid Imaging recorded them. A reconstruction can belong to a
+        different run than the job is filed under - a Flat_After re-runs the series it normalises - so the
+        asset has to say which projections produced it.
+        """
+        try:
+            images = getattr(dataset, "images", None)
+            meta = getattr(images, "meta", None) if images is not None else None
+            path = meta.get("data_path") if hasattr(meta, "get") else None
+            return str(path) if path else None
+        except Exception:
+            return None
+
+    def mi_version_for_asset():
+        """The Mantid Imaging version to record in the asset, or None when it will not say."""
+        try:
+            return version()
+        except Exception:
+            return None
+
+    def save_volume_asset(image_stack: ImageStack, out_dir: Path, run_number: int, recon_params: dict,
+                          provenance=None):
+        """
+        Write the 3D preview without ever failing a reduction; the fetch prints its own reason.
+
+        Keep every message on this path free of braces: the job watcher takes the last line of the pod log
+        that parses as JSON as the job's status blob.
+        """
+        if not volume_asset:
+            print("3D preview disabled by volume_asset, skipping")
+            return
+        writer = fetch_volume_asset_module()
+        if writer is None:
+            return
+        try:
+            path = writer.write_volume_asset(
+                image_stack,
+                out_dir,
+                run_number,
+                recon_params,
+                provenance,
+                software_version=mi_version_for_asset(),
+                writer_ref=volume_asset_ref,
+            )
+            print(f"Wrote 3D preview asset: {path}")
+        except Exception as exc:  # the reconstruction is the product; a preview must not break it
+            print(f"WARNING: 3D preview asset skipped: {type(exc).__name__}: {exc}")
+
+
     def apply_cleanup(dataset: Dataset):
         print("Cleaning up Transmission data (clipping > 0)")
 
@@ -513,4 +651,7 @@ elif recon:
     dataset.add_recon(recon)
 
     save_stack(dataset.recons[0], output_dir)
+    source_dir = projection_source(dataset)
+    save_volume_asset(dataset.recons[0], output_dir, runno, recon_settings,
+                      {"projections_source": source_dir} if source_dir else None)
     output = str(output_dir)

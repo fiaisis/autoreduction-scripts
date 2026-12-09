@@ -64,13 +64,23 @@ directories and a daily workflow (`.github/workflows/mari_sync.yml`) that checks
     so `../jobcontroller`'s `jobwatcher` can parse the job outcome.
   - **`live-data` contract**: `live_data.py` scripts must define an `execute()` function called
     periodically by `../live-data`'s processor.
+  - **Runtime-fetched modules**: a pod receives exactly one file of script text and runs it as
+    `python -c "$script"` (`../runners/mantid-imaging/Dockerfile`), so an extra file in this repository only
+    reaches a pod if the script downloads it - by pinned ref, from `raw.githubusercontent.com`, as
+    `MARI/reduce.py` does for its reduction modules. `IMAT/reduce.py` fetches `IMAT/volume_asset.py` this way
+    and treats every failure as a warning and no preview, because the 3D asset is optional output, whereas
+    MARI's downloads are mandatory and raise. A fetched module must be one file importing only stdlib,
+    `numpy` and `h5py`/`requests`: no relative imports, no `__file__`, nothing that assumes this repository
+    is present on disk.
 
 ## Repository structure
 
 ```
 <INSTRUMENT>/                One uppercase directory per instrument (e.g. MARI/, GEM/, IMAT/,
                               OSIRIS/, VESUVIO/, MERLIN/, ...), containing `reduce.py` and/or
-                              `live_data.py`
+                              `live_data.py`. IMAT also holds `volume_asset.py`, which is not imported
+                              but downloaded by `IMAT/reduce.py` at run time (see the fetched-module
+                              contract above)
 .github/workflows/           Daily cron (`mari_sync.yml`) comparing upstream Mantid MARI template
                               against `MARI/original.py`
 ```
