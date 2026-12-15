@@ -22,7 +22,7 @@ ngem_path = "/ngem/nGEM-INES/DATA/IMAT_2026_01/IMAT00039031"
 volume_asset = True
 
 # Ref of IMAT/volume_asset.py to fetch.
-volume_asset_ref = "ffc0794d9c050c898d9169355b579f661f8f6a2c"
+volume_asset_ref = "a1f390d33945017e619eff2e2b5f302f968d6ab0"
 
 # The writer is fetched because FIA gives the pod one file of script, so a second file here cannot be
 # imported. Every failure below warns and skips the preview; it never fails a reduction.
