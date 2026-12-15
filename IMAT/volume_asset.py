@@ -142,16 +142,19 @@ def volume_auto_window(stats):
     :return: dict with low, high, invert and background (None when no medium was detected)
     """
     vmin, vmax = stats["min"], stats["max"]
+    rng = vmax - vmin
+    # A share of the data, not a number of units - see the tolerance in `volume_background`. The 1e-6 keeps a
+    # zero-spread volume on a window of non-zero width, which the shader divides by.
+    floor = max(0.01 * rng, 1e-6)
     # Percentiles, not the range: these volumes have voxels at both dtype extremes (outside the field of
     # view is zero, and a handful of pixels saturate), so a window anchored to min/max spends its
     # contrast on values that are not the sample.
     low = stats["p01"]
-    high = max(stats["p99"], low + 1.0)
-    window = {"low": low, "high": max(high, low + 1.0), "invert": False, "background": None}
+    high = max(stats["p99"], low + floor)
+    window = {"low": low, "high": max(high, low + floor), "invert": False, "background": None}
 
     background = stats["background"]
     fraction = stats["background_fraction"]
-    rng = vmax - vmin
     crowded_bright_end = (
         rng > 0
         and fraction >= 0.15
@@ -161,7 +164,7 @@ def volume_auto_window(stats):
     )
     if crowded_bright_end:
         return {
-            "low": max(vmin, min(low, background - 1.0)),
+            "low": max(vmin, min(low, background - floor)),
             "high": background,
             "invert": True,
             "background": background,
